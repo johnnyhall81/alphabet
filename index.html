@@ -79,7 +79,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
 .vpanel{position:fixed;inset:0;z-index:9;background:rgba(20,16,40,.55);display:grid;place-items:center;padding:16px}.vpanel[hidden]{display:none}
 .vbox{background:var(--card);color:var(--ink);border-radius:28px;width:min(560px,100%);max-height:85vh;display:flex;flex-direction:column;padding:18px;box-shadow:0 10px 0 rgba(0,0,0,.25)}
 .vhead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:24px}.vbox p{font-size:15px;opacity:.75;margin:6px 0 12px}
-.vbox{overflow:auto}.vbox h3{margin:14px 0 0;font-size:20px}.rnote{color:#d33;font-weight:600;min-height:0;margin:0}
+.vbox{overflow:auto}.vbox h3{margin:14px 0 0;font-size:20px}.rcount{font-weight:700;margin:4px 0}.rnote{color:#d33;font-weight:600;min-height:0;margin:0}
 .rlist{display:grid;gap:6px;margin-bottom:6px}.rrow{display:grid;grid-template-columns:3em minmax(0,1fr) auto auto auto;align-items:center;gap:6px;background:var(--bg);border-radius:14px;padding:4px 6px}
 .rrow .rk{font-size:26px;text-align:center}.rrow .rex{font-size:15px;opacity:.7}.rrow.has .rk{color:#22b573}
 .rb{font:inherit;font-weight:800;font-size:16px;border:0;border-radius:999px;min-height:44px;min-width:44px;padding:0 12px;background:var(--card);color:var(--ink);cursor:pointer}.rb:disabled{opacity:.3}.rb.rec{background:#ff5a5f;color:#fff}.rb.live{background:#2b2140;animation:say 1s infinite}
@@ -122,7 +122,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
   <div class="board" id="board"></div>
   <p class="note">Listen, find the matching letter, then trace it: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
 </div>
-<div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Grown-ups"><div class="vhead"><b>Grown-ups</b><button class="pill" id="vclose">Done</button></div><h3>Record the letter sounds</h3><p>Tap Record and say the sound the way nursery teaches it: short and clipped, "d" not "duh", "sss" not "suh". Your recordings are used when the app sounds out words. They stay on this iPad.</p><p class="rnote" id="recNote"></p><div class="rlist" id="rlist"></div><h3>Voice for everything else</h3><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
+<div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Grown-ups"><div class="vhead"><b>Grown-ups</b><button class="pill" id="vclose">Done</button></div><h3>Record the letter sounds</h3><p>Tap Record and say the sound the way nursery teaches it: short and clipped, "d" not "duh", "sss" not "suh". Your recordings are used when the app sounds out words. They stay on this iPad.</p><p class="rcount" id="recCount"></p><p class="rnote" id="recNote"></p><div class="rlist" id="rlist"></div><h3>Voice for everything else</h3><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
 <div class="confetti" id="confetti"></div>
 
 <script>
@@ -166,41 +166,55 @@ $("vpanel").addEventListener("click",e=>{if(e.target.id==="vpanel")$("vpanel").h
 const getAC=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();return ac};
 const RS=[["a", "ant"], ["b", "bat"], ["c", "cat"], ["d", "dog"], ["e", "egg"], ["f", "fox"], ["g", "gift"], ["h", "hat"], ["i", "pig"], ["j", "jet"], ["k", "kid"], ["l", "log"], ["m", "map"], ["n", "nut"], ["o", "ox"], ["p", "pen"], ["qu", "quack"], ["r", "rat"], ["s", "sun"], ["t", "ten"], ["u", "up"], ["v", "van"], ["w", "web"], ["x", "fox"], ["y", "yak"], ["z", "zip"], ["ck", "sock"], ["ll", "ball"], ["sh", "fish"], ["ng", "king"], ["ar", "jar"]];
 const ALIAS={ck:"k",c:"k",k:"c",ll:"l",gg:"g",ss:"s",q:"qu"};
-const buf=new Map();
+const buf=new Map();      /* key -> {b:AudioBuffer,s,d} or {url} when the iPad can't decode it */
 let recOK=true;
+const AU=new Audio();AU.preload="auto";
+const SILENT="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const unlockAudio=()=>{try{getAC();AU.src=SILENT;AU.play().catch(()=>{})}catch(_){}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("alphabetFun",1);r.onupgradeneeded=()=>r.result.createObjectStore("snd");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const dbDo=(mode,fn)=>idb().then(db=>new Promise((res,rej)=>{const t=db.transaction("snd",mode);fn(t.objectStore("snd"));t.oncomplete=res;t.onerror=()=>rej(t.error)}));
+const dbDo=(mode,fn)=>idb().then(db=>new Promise((res,rej)=>{const t=db.transaction("snd",mode);fn(t.objectStore("snd"));t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}));
 const trim=b=>{const d=b.getChannelData(0);let pk=0;for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]));const th=Math.max(.01,pk*.12);
   let s=0,e=d.length-1;while(s<d.length&&Math.abs(d[s])<th)s++;while(e>s&&Math.abs(d[e])<th)e--;const pad=b.sampleRate*.05;
   return{b,s:Math.max(0,(s-pad)/b.sampleRate),d:Math.max(.08,(e-s+2*pad)/b.sampleRate)}};
-const decode=(k,blob)=>blob.arrayBuffer().then(ab=>new Promise((res,rej)=>getAC().decodeAudioData(ab,res,rej))).then(b=>{buf.set(k,trim(b))}).catch(()=>{});
-const playRec=(k,done)=>{const r=buf.get(k)||buf.get(ALIAS[k]);if(!r)return false;
-  try{const c=getAC(),src=c.createBufferSource();src.buffer=r.b;src.connect(c.destination);let f=false;const fin=()=>{if(!f){f=true;done()}};
-    src.onended=fin;src.start(0,r.s,r.d);setTimeout(fin,(r.d+.6)*1000);return true}catch(_){return false}};
-try{dbDo("readonly",st=>{const q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(c){decode(c.key,c.value);c.continue()}}}).catch(()=>{recOK=false})}catch(_){recOK=false}
+/* stored as plain bytes + type: iPads are unreliable at storing audio "Blob"s */
+const toBytes=v=>v instanceof Blob?v.arrayBuffer().then(ab=>({ab,type:v.type})):Promise.resolve(v);
+const loadRec=(k,rec)=>{const url=URL.createObjectURL(new Blob([rec.ab],{type:rec.type||"audio/mp4"}));buf.set(k,{url});
+  return new Promise(res=>{try{getAC().decodeAudioData(rec.ab.slice(0),b=>{buf.set(k,Object.assign(trim(b),{url}));res()},()=>res())}catch(_){res()}})};
+const playRec=(k,done)=>{const r=buf.get(k)||buf.get(ALIAS[k]);if(!r)return false;let f=false;const fin=()=>{if(!f){f=true;done()}};
+  try{if(r.b){const c=getAC(),src=c.createBufferSource();src.buffer=r.b;src.connect(c.destination);src.onended=fin;src.start(0,r.s,r.d);setTimeout(fin,(r.d+.6)*1000);return true}
+    AU.src=r.url;AU.onended=fin;AU.onerror=fin;AU.play().catch(fin);setTimeout(fin,3000);return true}catch(_){return false}};
+const loadAll=()=>new Promise(res=>{try{dbDo("readonly",st=>{const q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(c){const k=c.key;toBytes(c.value).then(v=>loadRec(k,v)).then(()=>{if(!$("vpanel").hidden)drawRec()});c.continue()}}}).then(res,()=>{recOK=false;res()})}catch(_){recOK=false;res()}});
+loadAll();
 
 let mr=null,recKey=null,stopT=0,pending=false;
 const canMic=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
-const recNote=t=>{$("recNote").textContent=t};
-const drawRec=()=>{$("rlist").innerHTML=RS.map(([k,ex])=>{const has=buf.has(k),on=recKey===k;
-  return `<div class="rrow${has?" has":""}"><b class="rk">${k}</b><span class="rex">as in ${ex}</span>
-  <button class="rb rec${on?" live":""}" data-a="rec" data-k="${k}">${on?"■ Stop":"● Record"}</button>
+const recNote=(t,ok)=>{const n=$("recNote");n.textContent=t;n.style.color=ok?"#22b573":""};
+const drawRec=()=>{const n=RS.filter(([k])=>buf.has(k)).length;$("recCount").textContent=n?`${n} of ${RS.length} sounds saved on this device.`:"No sounds saved yet.";
+  $("rlist").innerHTML=RS.map(([k,ex])=>{const has=buf.has(k),on=recKey===k;
+  return `<div class="rrow${has?" has":""}"><b class="rk">${k}</b><span class="rex">${has?"✓ saved · ":""}as in ${ex}</span>
+  <button class="rb rec${on?" live":""}" data-a="rec" data-k="${k}">${on?"■ Stop":has?"● Redo":"● Record"}</button>
   <button class="rb" data-a="play" data-k="${k}" ${has?"":"disabled"}>▶</button>
   <button class="rb" data-a="del" data-k="${k}" ${has?"":"disabled"} aria-label="Delete ${k}">✕</button></div>`}).join("")};
+const save=(k,blob)=>toBytes(blob).then(v=>{if(!v.ab||!v.ab.byteLength)throw new Error("empty");
+  return dbDo("readwrite",s=>s.put(v,k)).then(()=>loadRec(k,v))}).then(()=>{drawRec();recNote(`Saved "${k}" ✓`,true);playRec(k,()=>{})})
+  .catch(e=>{drawRec();recNote(e&&e.message==="empty"?"Nothing was recorded. Try again and speak a little louder.":"Couldn't save on this iPad. Make sure you're in the Home Screen app, not the claude.ai link.")});
 const startRec=k=>{if(!canMic()){recNote("Recording isn't allowed on this page. Use the iPad app (the GitHub version) to record.");return}
-  if(!recOK){recNote("This browser can't save recordings here. Use the iPad app (the GitHub version).");return}
-  if(pending)return;pending=true;recKey=k;drawRec();recNote("Getting the microphone ready…");
-  navigator.mediaDevices.getUserMedia({audio:true}).then(st=>{pending=false;const chunks=[];mr=new MediaRecorder(st);recKey=k;
+  if(!recOK){recNote("This page can't save recordings. Use the iPad app (the GitHub version).");return}
+  if(pending)return;pending=true;recKey=k;drawRec();recNote("Getting the microphone ready…");unlockAudio();
+  navigator.mediaDevices.getUserMedia({audio:true}).then(st=>{pending=false;const chunks=[];
+    let opt={};try{if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported("audio/mp4"))opt={mimeType:"audio/mp4"}}catch(_){}
+    mr=new MediaRecorder(st,opt);recKey=k;const type=mr.mimeType||"audio/mp4";
     mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:(mr&&mr.mimeType)||"audio/mp4"});mr=null;recKey=null;recNote("");
-      dbDo("readwrite",s=>s.put(blob,k)).catch(()=>{}).then(()=>decode(k,blob)).then(()=>{drawRec();playRec(k,()=>{})})};
-    mr.start();drawRec();recNote(`Recording "${k}"… say it once, short and clear.`);
+    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());mr=null;recKey=null;
+      setTimeout(()=>save(k,new Blob(chunks,{type})),150)};
+    mr.start(200);drawRec();recNote(`Recording "${k}"… say it once, short and clear.`);
     stopT=setTimeout(()=>{if(mr&&mr.state==="recording")mr.stop()},2500)})
   .catch(()=>{pending=false;recKey=null;drawRec();recNote("The microphone is blocked. On the iPad: Settings → Safari → Microphone → Allow, then try again.")})};
 $("rlist").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k,a=b.dataset.a;
   if(a==="rec"){if(pending)return;if(mr&&mr.state==="recording"){clearTimeout(stopT);mr.stop()}else startRec(k)}
-  else if(a==="play")playRec(k,()=>{});
-  else if(a==="del"){buf.delete(k);dbDo("readwrite",s=>s.delete(k)).catch(()=>{});drawRec()}});
+  else if(a==="play"){unlockAudio();playRec(k,()=>{})}
+  else if(a==="del"){buf.delete(k);dbDo("readwrite",s=>s.delete(k)).catch(()=>{});drawRec();recNote("")}});
 $("vbtn").addEventListener("click",()=>{drawRec()});
 const cheer=()=>tone([523,659,784,1047],"triangle",.16);
 const boing=()=>tone([300,220],"sine",.18);
@@ -348,7 +362,7 @@ $("skip").addEventListener("click",()=>{clearTimeout(timer);ask()});
 
 /* first question waits for a tap so the browser lets it speak */
 $("qtxt").innerHTML=`Tap here to start!<small>Then find the letter on the board</small>`;
-const begin=()=>{if(started)return;started=true;ask()};
+const begin=()=>{if(started)return;started=true;unlockAudio();ask()};
 $("vAsk").addEventListener("click",()=>{if(started&&state==="ask")askLine()});
 $("vAsk").addEventListener("click",begin,{capture:true});
 $("board").addEventListener("click",e=>{if(!started){e.stopPropagation();begin()}},{capture:true});
