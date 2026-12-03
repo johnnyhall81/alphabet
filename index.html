@@ -79,7 +79,11 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
 .vpanel{position:fixed;inset:0;z-index:9;background:rgba(20,16,40,.55);display:grid;place-items:center;padding:16px}.vpanel[hidden]{display:none}
 .vbox{background:var(--card);color:var(--ink);border-radius:28px;width:min(560px,100%);max-height:85vh;display:flex;flex-direction:column;padding:18px;box-shadow:0 10px 0 rgba(0,0,0,.25)}
 .vhead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:24px}.vbox p{font-size:15px;opacity:.75;margin:6px 0 12px}
-.vlist{overflow:auto;display:grid;gap:8px}.vlist button{font:inherit;font-size:18px;text-align:left;border:0;border-radius:16px;padding:10px 14px;min-height:52px;background:var(--bg);color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.vbox{overflow:auto}.vbox h3{margin:14px 0 0;font-size:20px}.rnote{color:#d33;font-weight:600;min-height:0;margin:0}
+.rlist{display:grid;gap:6px;margin-bottom:6px}.rrow{display:grid;grid-template-columns:3em minmax(0,1fr) auto auto auto;align-items:center;gap:6px;background:var(--bg);border-radius:14px;padding:4px 6px}
+.rrow .rk{font-size:26px;text-align:center}.rrow .rex{font-size:15px;opacity:.7}.rrow.has .rk{color:#22b573}
+.rb{font:inherit;font-weight:800;font-size:16px;border:0;border-radius:999px;min-height:44px;min-width:44px;padding:0 12px;background:var(--card);color:var(--ink);cursor:pointer}.rb:disabled{opacity:.3}.rb.rec{background:#ff5a5f;color:#fff}.rb.live{background:#2b2140;animation:say 1s infinite}
+.vlist{display:grid;gap:8px}.vlist button{font:inherit;font-size:18px;text-align:left;border:0;border-radius:16px;padding:10px 14px;min-height:52px;background:var(--bg);color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 .vlist button span{opacity:.65;font-size:15px;white-space:nowrap}.vlist button.on{background:#3a7bff;color:#fff}
 .note{font-size:14px;opacity:.75;margin-top:24px;text-align:center}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
@@ -98,7 +102,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
       <button class="pill go" id="again">🔊 Again</button>
       <button class="pill" id="lvl">Level: Easy</button>
       <button class="pill" id="skip">Skip ›</button>
-      <button class="pill" id="vbtn" aria-label="Choose voice">🗣 Voice</button>
+      <button class="pill" id="vbtn" aria-label="Grown-ups: voice and recordings">⚙ Grown-ups</button>
     </div>
   </header>
 
@@ -118,7 +122,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
   <div class="board" id="board"></div>
   <p class="note">Listen, find the matching letter, then trace it: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
 </div>
-<div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Choose a voice"><div class="vhead"><b>Choose a voice</b><button class="pill" id="vclose">Done</button></div><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
+<div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Grown-ups"><div class="vhead"><b>Grown-ups</b><button class="pill" id="vclose">Done</button></div><h3>Record the letter sounds</h3><p>Tap Record and say the sound the way nursery teaches it: short and clipped, "d" not "duh", "sss" not "suh". Your recordings are used when the app sounds out words. They stay on this iPad.</p><p class="rnote" id="recNote"></p><div class="rlist" id="rlist"></div><h3>Voice for everything else</h3><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
 <div class="confetti" id="confetti"></div>
 
 <script>
@@ -158,6 +162,46 @@ const listVoices=()=>{let v=[];try{v=speechSynthesis.getVoices().filter(x=>/^en/
 $("vbtn").addEventListener("click",()=>{$("vpanel").hidden=false;listVoices()});
 $("vclose").addEventListener("click",()=>{$("vpanel").hidden=true});
 $("vpanel").addEventListener("click",e=>{if(e.target.id==="vpanel")$("vpanel").hidden=true});
+/* ---- grown-ups: your own recorded letter sounds (kept on this device) ---- */
+const getAC=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();return ac};
+const RS=[["a","ant"],["b","bat"],["c","cat"],["d","dog"],["e","egg"],["f","fish"],["g","gift"],["h","hat"],["i","pig"],["j","jeans"],["k","king"],["l","log"],["m","map"],["n","nut"],["o","ox"],["p","pen"],["q","queen"],["r","rat"],["s","sun"],["t","ten"],["u","up"],["v","van"],["w","web"],["x","fox"],["y","yo-yo"],["z","zebra"],["sh","fish"],["ng","king"],["oo","moon"],["ar","star"],["ow","cow"]];
+const ALIAS={ck:"k",c:"k",k:"c",ll:"l",gg:"g",ss:"s"};
+const buf=new Map();
+let recOK=true;
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("alphabetFun",1);r.onupgradeneeded=()=>r.result.createObjectStore("snd");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const dbDo=(mode,fn)=>idb().then(db=>new Promise((res,rej)=>{const t=db.transaction("snd",mode);fn(t.objectStore("snd"));t.oncomplete=res;t.onerror=()=>rej(t.error)}));
+const trim=b=>{const d=b.getChannelData(0);let pk=0;for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]));const th=Math.max(.01,pk*.12);
+  let s=0,e=d.length-1;while(s<d.length&&Math.abs(d[s])<th)s++;while(e>s&&Math.abs(d[e])<th)e--;const pad=b.sampleRate*.05;
+  return{b,s:Math.max(0,(s-pad)/b.sampleRate),d:Math.max(.08,(e-s+2*pad)/b.sampleRate)}};
+const decode=(k,blob)=>blob.arrayBuffer().then(ab=>new Promise((res,rej)=>getAC().decodeAudioData(ab,res,rej))).then(b=>{buf.set(k,trim(b))}).catch(()=>{});
+const playRec=(k,done)=>{const r=buf.get(k)||buf.get(ALIAS[k]);if(!r)return false;
+  try{const c=getAC(),src=c.createBufferSource();src.buffer=r.b;src.connect(c.destination);let f=false;const fin=()=>{if(!f){f=true;done()}};
+    src.onended=fin;src.start(0,r.s,r.d);setTimeout(fin,(r.d+.6)*1000);return true}catch(_){return false}};
+try{dbDo("readonly",st=>{const q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(c){decode(c.key,c.value);c.continue()}}}).catch(()=>{recOK=false})}catch(_){recOK=false}
+
+let mr=null,recKey=null,stopT=0,pending=false;
+const canMic=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+const recNote=t=>{$("recNote").textContent=t};
+const drawRec=()=>{$("rlist").innerHTML=RS.map(([k,ex])=>{const has=buf.has(k),on=recKey===k;
+  return `<div class="rrow${has?" has":""}"><b class="rk">${k}</b><span class="rex">as in ${ex}</span>
+  <button class="rb rec${on?" live":""}" data-a="rec" data-k="${k}">${on?"■ Stop":"● Record"}</button>
+  <button class="rb" data-a="play" data-k="${k}" ${has?"":"disabled"}>▶</button>
+  <button class="rb" data-a="del" data-k="${k}" ${has?"":"disabled"} aria-label="Delete ${k}">✕</button></div>`}).join("")};
+const startRec=k=>{if(!canMic()){recNote("Recording isn't allowed on this page. Use the iPad app (the GitHub version) to record.");return}
+  if(!recOK){recNote("This browser can't save recordings here. Use the iPad app (the GitHub version).");return}
+  if(pending)return;pending=true;recKey=k;drawRec();recNote("Getting the microphone ready…");
+  navigator.mediaDevices.getUserMedia({audio:true}).then(st=>{pending=false;const chunks=[];mr=new MediaRecorder(st);recKey=k;
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:(mr&&mr.mimeType)||"audio/mp4"});mr=null;recKey=null;recNote("");
+      dbDo("readwrite",s=>s.put(blob,k)).catch(()=>{}).then(()=>decode(k,blob)).then(()=>{drawRec();playRec(k,()=>{})})};
+    mr.start();drawRec();recNote(`Recording "${k}"… say it once, short and clear.`);
+    stopT=setTimeout(()=>{if(mr&&mr.state==="recording")mr.stop()},2500)})
+  .catch(()=>{pending=false;recKey=null;drawRec();recNote("The microphone is blocked. On the iPad: Settings → Safari → Microphone → Allow, then try again.")})};
+$("rlist").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k,a=b.dataset.a;
+  if(a==="rec"){if(pending)return;if(mr&&mr.state==="recording"){clearTimeout(stopT);mr.stop()}else startRec(k)}
+  else if(a==="play")playRec(k,()=>{});
+  else if(a==="del"){buf.delete(k);dbDo("readwrite",s=>s.delete(k)).catch(()=>{});drawRec()}});
+$("vbtn").addEventListener("click",()=>{drawRec()});
 const cheer=()=>tone([523,659,784,1047],"triangle",.16);
 const boing=()=>tone([300,220],"sine",.18);
 const phrase=i=>`${L[i][0]} is for ${L[i][1]}!`;
@@ -210,12 +254,12 @@ document.addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("b
 const PH=new Set(["Gift","Ox","Up","Dog","Cat","Ant","Bus","Bat","Bug","Bed","Cup","Duck","Drum","Egg","Fish","Frog","Fox","Hat","Hen","King","Log","Milk","Map","Moon","Nut","Nest","Pig","Pen","Rat","Sun","Sock","Star","Tent","Ten","Van","Web","Cow","Car"]);
 const DG=["ck","ng","sh","ch","th","ee","oo","ar","ow","ll","gg","ss"];
 /* how each sound is written for the device voice: approximate, because device voices can't say pure letter sounds */
-const SND={a:"ah",b:"buh",c:"kuh",d:"duh",e:"eh",f:"fff",g:"guh",h:"huh",i:"ih",j:"juh",k:"kuh",l:"lll",m:"mmm",n:"nnn",o:"aw",p:"puh",r:"rrr",s:"sss",t:"tuh",u:"uh",v:"vvv",w:"wuh",x:"ks",y:"yuh",z:"zzz",q:"kwuh",ck:"kuh",ng:"ng",sh:"shh",ch:"chuh",th:"thh",ee:"ee",oo:"oo",ar:"ar",ow:"ow",ll:"lll",gg:"guh",ss:"sss"};
+const SND={a:"ah",b:"buh",c:"kuh",d:"duh",e:"eh",f:"fuh",g:"guh",h:"huh",i:"ih",j:"juh",k:"kuh",l:"luh",m:"muh",n:"nuh",o:"aw",p:"puh",q:"kwuh",r:"ruh",s:"suh",t:"tuh",u:"uh",v:"vuh",w:"wuh",x:"kuss",y:"yuh",z:"zuh",ck:"kuh",ng:"ung",sh:"shuh",ch:"chuh",th:"thuh",ee:"ee",oo:"oo",ar:"ah",ow:"ow",ll:"luh",gg:"guh",ss:"suh"};
 const split=w=>{const s=w.toLowerCase(),out=[];for(let i=0;i<s.length;){const g=DG.find(d=>s.startsWith(d,i))||s[i];out.push(g);i+=g.length}return out};
 const speakSeq=(items,done)=>{const id=++seqId;try{speechSynthesis.cancel()}catch(_){}let k=0;
   const next=()=>{if(id!==seqId)return;if(k>=items.length){done&&done();return}const it=items[k++];if(it.on)it.on();let fired=false;
     const go=()=>{if(fired)return;fired=true;setTimeout(next,it.gap??300)};
-    try{const u=new SpeechSynthesisUtterance(it.t);if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-GB";u.rate=it.rate||.8;u.pitch=1.25;u.onend=go;u.onerror=go;speechSynthesis.speak(u)}catch(_){go()}
+    try{const u=new SpeechSynthesisUtterance(it.t);if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-GB";u.rate=it.rate||.8;u.pitch=1.25;u.onend=go;u.onerror=go;(window.__utt=window.__utt||[]).push(u);if(window.__utt.length>20)window.__utt.shift();if(it.snd&&playRec(it.snd,go))return;speechSynthesis.speak(u)}catch(_){go()}
     setTimeout(go,it.max||2600)};
   next()};
 const hl=k=>document.querySelectorAll("#vReveal .ph").forEach((x,j)=>x.classList.toggle("on",k==="all"||j===k));
@@ -227,8 +271,8 @@ const reveal=()=>{const[l,w,e]=L[target],t0=target;setState("reveal");
   const go=()=>{if(state==="reveal"&&target===t0)later(()=>startTrace(Math.random()<.5),900)};
   clearTimeout(timer);
   const pulse=()=>{const b=document.querySelector("#vReveal .big");if(b){b.classList.remove("sayit");void b.offsetWidth;b.classList.add("sayit")}};
-  if(!ph){speakSeq([{t:`Yes! ${phrase(target)}`,gap:400},{t:`${l} says`,gap:150},{t:SND[l.toLowerCase()],rate:.65,on:pulse,gap:250},{t:SND[l.toLowerCase()],rate:.65,on:pulse,gap:600}],go);return}
-  speakSeq([{t:`Yes! ${phrase(target)}`,gap:500},...ph.map((g,k)=>({t:SND[g]||g,rate:.65,on:()=>hl(k),gap:350})),{t:`${w.toLowerCase()}!`,on:()=>hl("all"),gap:400}],go)};
+  if(!ph){speakSeq([{t:`Yes! ${phrase(target)}`,gap:400},{t:`${l} says`,gap:150},{t:SND[l.toLowerCase()],snd:l.toLowerCase(),rate:.65,on:pulse,gap:250},{t:SND[l.toLowerCase()],snd:l.toLowerCase(),rate:.65,on:pulse,gap:600}],go);return}
+  speakSeq([{t:`Yes! ${phrase(target)}`,gap:500},...ph.map((g,k)=>({t:SND[g]||g,snd:g,rate:.65,on:()=>hl(k),gap:350})),{t:`${w.toLowerCase()}!`,on:()=>hl("all"),gap:400}],go)};
 
 /* ---- 3. trace big, then small ---- */
 const UP={A:"M50 10 L20 100|M50 10 L80 100|M32 65 L68 65",B:"M25 10 L25 100|M25 10 L50 10 A50 32.5 20 22.5 270 450 L54 55 A54 77.5 24 22.5 270 450 L25 100",C:"A52 55 35 45 315 45",D:"M25 10 L25 100|M25 10 L45 10 A45 55 35 45 270 450 L25 100",E:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55|M25 100 L75 100",F:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55",G:"A52 55 35 45 315 0 L62 55",H:"M25 10 L25 100|M75 10 L75 100|M25 55 L75 55",I:"M50 10 L50 100|M30 10 L70 10|M30 100 L70 100",J:"M70 10 L70 75 A48 75 22 25 0 160",K:"M25 10 L25 100|M75 10 L25 62 L78 100",L:"M25 10 L25 100 L75 100",M:"M18 10 L18 100|M18 10 L50 70 L82 10 L82 100",N:"M22 10 L22 100|M22 10 L78 100 L78 10",O:"A50 55 35 45 270 -90",P:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55",Q:"A50 55 35 45 270 -90|M60 78 L85 105",R:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55 L75 100",S:"A50 32.5 25 22.5 330 90 A50 77.5 27 22.5 270 510",T:"M50 10 L50 100|M20 10 L80 10",U:"M22 10 L22 70 A50 70 28 30 180 0 L78 10",V:"M18 10 L50 100 L82 10",W:"M10 10 L30 100 L50 35 L70 100 L90 10",X:"M22 10 L78 100|M78 10 L22 100",Y:"M20 10 L50 55|M80 10 L50 55 L50 100",Z:"M22 10 L78 10 L22 100 L78 100"};
