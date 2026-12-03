@@ -47,10 +47,14 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
 .vReveal .pic{text-align:center}
 .vReveal .emo{font-size:clamp(96px,18vw,190px);line-height:1;display:block;filter:drop-shadow(0 8px 0 rgba(0,0,0,.15))}
 .vReveal .word{font-size:clamp(28px,4.5vw,44px);font-weight:800;line-height:1.05}
+.phw{display:flex;justify-content:center;gap:8px;margin-top:22px}.ph{display:inline-block;min-width:1.1em;padding:0 .2em;border-radius:12px;background:rgba(255,255,255,.22);transition:transform .15s,background .15s}
+.vReveal .big.sayit{animation:say .5s ease}
+@keyframes say{40%{transform:scale(1.15)}}
+.ph.on{background:#fff;color:#2b2140;transform:translateY(-6px) scale(1.18)}
 .vTrace{padding:14px;gap:10px}
 .tlabel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px;font-size:clamp(22px,3.6vw,30px);font-weight:800;line-height:1.1}
 .tlabel .emo{font-size:clamp(40px,6vw,56px);line-height:1}
-.steps{display:flex;gap:8px}
+.steps{display:none}
 .steps i{font-style:normal;min-width:52px;text-align:center;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.25);font-size:20px}
 .steps i.on{background:#fff;color:#2b2140}.steps i.ok{background:#22b573}
 .pad{position:relative;height:clamp(300px,52vh,500px);background:var(--card);border-radius:26px;overflow:hidden;touch-action:none}
@@ -112,14 +116,20 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
   </div>
 
   <div class="board" id="board"></div>
-  <p class="note">Listen, find the matching letter, then trace it big and small: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
+  <p class="note">Listen, find the matching letter, then trace it: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
 </div>
 <div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Choose a voice"><div class="vhead"><b>Choose a voice</b><button class="pill" id="vclose">Done</button></div><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
 <div class="confetti" id="confetti"></div>
 
 <script>
 {
-const L=[["A","Apple","🍎"],["B","Ball","⚽"],["C","Cat","🐱"],["D","Dog","🐶"],["E","Elephant","🐘"],["F","Fish","🐟"],["G","Giraffe","🦒"],["H","Horse","🐴"],["I","Ice cream","🍦"],["J","Juice","🧃"],["K","King","👑"],["L","Lion","🦁"],["M","Monkey","🐵"],["N","Nose","👃"],["O","Octopus","🐙"],["P","Pig","🐷"],["Q","Queen","👸"],["R","Rabbit","🐰"],["S","Sun","☀️"],["T","Tiger","🐯"],["U","Umbrella","☂️"],["V","Van","🚐"],["W","Whale","🐳"],["X","Xylophone",'<svg viewBox="0 0 100 100" width="1em" height="1em" style="vertical-align:middle"><g transform="rotate(-12 50 55)"><rect x="8" y="36" width="84" height="6" rx="3" fill="#8a5a2b"/><rect x="8" y="70" width="84" height="6" rx="3" fill="#8a5a2b"/><rect x="12" y="24" width="12" height="64" rx="4" fill="#ff5a5f"/><rect x="28" y="28" width="12" height="56" rx="4" fill="#ff8a1f"/><rect x="44" y="32" width="12" height="48" rx="4" fill="#ffd23f"/><rect x="60" y="36" width="12" height="40" rx="4" fill="#22b573"/><rect x="76" y="40" width="12" height="32" rx="4" fill="#3a7bff"/><g fill="#fff" opacity=".9"><circle cx="18" cy="30" r="2.2"/><circle cx="18" cy="82" r="2.2"/><circle cx="34" cy="33" r="2.2"/><circle cx="34" cy="79" r="2.2"/><circle cx="50" cy="37" r="2.2"/><circle cx="50" cy="75" r="2.2"/><circle cx="66" cy="40" r="2.2"/><circle cx="66" cy="72" r="2.2"/><circle cx="82" cy="44" r="2.2"/><circle cx="82" cy="68" r="2.2"/></g></g><line x1="60" y1="8" x2="38" y2="30" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><circle cx="36" cy="32" r="6" fill="#9b5de5"/><line x1="86" y1="12" x2="70" y2="34" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><circle cx="68" cy="36" r="6" fill="#9b5de5"/></svg>'],["Y","Yo-yo","🪀"],["Z","Zebra","🦓"]];
+const XY='<svg viewBox="0 0 100 100" width="1em" height="1em" style="vertical-align:middle"><g transform="rotate(-12 50 55)"><rect x="8" y="36" width="84" height="6" rx="3" fill="#8a5a2b"/><rect x="8" y="70" width="84" height="6" rx="3" fill="#8a5a2b"/><rect x="12" y="24" width="12" height="64" rx="4" fill="#ff5a5f"/><rect x="28" y="28" width="12" height="56" rx="4" fill="#ff8a1f"/><rect x="44" y="32" width="12" height="48" rx="4" fill="#ffd23f"/><rect x="60" y="36" width="12" height="40" rx="4" fill="#22b573"/><rect x="76" y="40" width="12" height="32" rx="4" fill="#3a7bff"/><g fill="#fff" opacity=".9"><circle cx="18" cy="30" r="2.2"/><circle cx="18" cy="82" r="2.2"/><circle cx="34" cy="33" r="2.2"/><circle cx="34" cy="79" r="2.2"/><circle cx="50" cy="37" r="2.2"/><circle cx="50" cy="75" r="2.2"/><circle cx="66" cy="40" r="2.2"/><circle cx="66" cy="72" r="2.2"/><circle cx="82" cy="44" r="2.2"/><circle cx="82" cy="68" r="2.2"/></g></g><line x1="60" y1="8" x2="38" y2="30" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><circle cx="36" cy="32" r="6" fill="#9b5de5"/><line x1="86" y1="12" x2="70" y2="34" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><circle cx="68" cy="36" r="6" fill="#9b5de5"/></svg>';
+const WORDS={"A":[["Apple","🍎"],["Ant","🐜"],["Aeroplane","✈️"],["Avocado","🥑"],["Alligator","🐊"]],"B":[["Ball","⚽"],["Banana","🍌"],["Bear","🐻"],["Bee","🐝"],["Bus","🚌"],["Bird","🐦"],["Bat","🦇"],["Bug","🐛"],["Bed","🛏️"]],"C":[["Cat","🐱"],["Car","🚗"],["Cake","🎂"],["Cow","🐮"],["Carrot","🥕"],["Cup","☕"]],"D":[["Dog","🐶"],["Duck","🦆"],["Dinosaur","🦕"],["Doughnut","🍩"],["Drum","🥁"]],"E":[["Elephant","🐘"],["Egg","🥚"],["Eagle","🦅"],["Ear","👂"]],"F":[["Fish","🐟"],["Frog","🐸"],["Flower","🌸"],["Fire engine","🚒"],["Fox","🦊"]],"G":[["Giraffe","🦒"],["Grapes","🍇"],["Gorilla","🦍"],["Guitar","🎸"],["Goat","🐐"],["Gift","🎁"]],"H":[["Horse","🐴"],["Hat","🎩"],["House","🏠"],["Helicopter","🚁"],["Hedgehog","🦔"],["Hen","🐔"]],"I":[["Ice cream","🍦"],["Ice skate","⛸️"],["Iguana","🦎"]],"J":[["Juice","🧃"],["Jeans","👖"],["Jigsaw","🧩"],["Jellyfish","🪼"]],"K":[["King","👑"],["Kite","🪁"],["Kangaroo","🦘"],["Koala","🐨"],["Kiwi","🥝"]],"L":[["Lion","🦁"],["Lemon","🍋"],["Leaf","🍃"],["Lollipop","🍭"],["Ladybird","🐞"],["Log","🪵"]],"M":[["Monkey","🐵"],["Moon","🌙"],["Mouse","🐭"],["Mushroom","🍄"],["Milk","🥛"],["Map","🗺️"]],"N":[["Nose","👃"],["Nest","🪺"],["Nut","🥜"],["Noodles","🍜"]],"O":[["Octopus","🐙"],["Orange","🍊"],["Owl","🦉"],["Onion","🧅"],["Ox","🐂"]],"P":[["Pig","🐷"],["Penguin","🐧"],["Pizza","🍕"],["Panda","🐼"],["Pear","🍐"],["Pen","🖊️"]],"Q":[["Queen","👸"]],"R":[["Rabbit","🐰"],["Rainbow","🌈"],["Rocket","🚀"],["Robot","🤖"],["Rose","🌹"],["Rat","🐀"]],"S":[["Sun","☀️"],["Snake","🐍"],["Star","⭐"],["Strawberry","🍓"],["Sock","🧦"],["Snail","🐌"]],"T":[["Tiger","🐯"],["Train","🚂"],["Tree","🌳"],["Tomato","🍅"],["Tractor","🚜"],["Turtle","🐢"],["Tent","⛺"],["Ten","🔟"]],"U":[["Umbrella","☂️"],["Unicorn","🦄"],["Up","⬆️"]],"V":[["Van","🚐"],["Violin","🎻"],["Volcano","🌋"]],"W":[["Whale","🐳"],["Watermelon","🍉"],["Worm","🪱"],["Wolf","🐺"],["Watch","⌚"],["Web","🕸️"]],"X":[["Xylophone",XY],["X-ray","🩻"]],"Y":[["Yo-yo","🪀"],["Yacht","⛵"],["Yarn","🧶"]],"Z":[["Zebra","🦓"],["Zero","0️⃣"]]};
+/* L[i] = [letter, today's word, today's picture]; a new word is drawn for each question */
+const L=Object.keys(WORDS).map(k=>[k,...WORDS[k][0]]);
+const newWord=i=>{const o=WORDS[L[i][0]];let c=o.filter(x=>x[0]!==L[i][1]);if(!c.length)c=o;
+  const easyW=c.filter(x=>typeof PH!=="undefined"&&PH.has(x[0]));if(easyW.length&&Math.random()<.75)c=easyW;
+  const w=c[Math.floor(Math.random()*c.length)];L[i][1]=w[0];L[i][2]=w[1]};
 const COLS=["#ff5a5f","#3a7bff","#22b573","#9b5de5","#ff8a1f","#f15bb5","#00a6c7","#e0a800"];
 const col=i=>COLS[((i%COLS.length)+COLS.length)%COLS.length];
 const $=id=>document.getElementById(id);
@@ -133,7 +143,8 @@ const pickVoice=()=>{const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x
   let saved=null;try{saved=localStorage.getItem("alphabetVoice")}catch(_){}const keep=saved&&v.find(x=>x.voiceURI===saved);if(keep){voice=keep;return}
   voice=v.find(x=>gb(x)&&f(x))||v.find(x=>f(x))||v.find(x=>gb(x)&&!MALE.test(x.name))||v.find(x=>!MALE.test(x.name))||v.find(gb)||v[0]||null};
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-const say=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-GB";u.rate=.8;u.pitch=1.25;speechSynthesis.speak(u)}catch(e){}};
+let seqId=0;
+const say=t=>{seqId++;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-GB";u.rate=.8;u.pitch=1.25;speechSynthesis.speak(u)}catch(e){}};
 let ac=null;
 const tone=(notes,type="sine",len=.14)=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();let t=ac.currentTime;notes.forEach(f=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len+.02);t+=len*.8})}catch(e){}};
 const ACC={GB:"British",US:"American",AU:"Australian",IE:"Irish",IN:"Indian",ZA:"South African",NZ:"New Zealand",CA:"Canadian",SG:"Singapore"};
@@ -166,7 +177,7 @@ const tileEl=i=>$("board").querySelector(`[data-i="${i}"]`);
 const setState=s=>{state=s;card.className="card "+s;card.style.background=s==="ask"?"":col(target)};
 const askLine=()=>say(`Can you find the letter ${L[target][0]}?`);
 const ask=()=>{let pool=L.map((_,i)=>i).filter(i=>!done.has(i));if(!pool.length){done.clear();pool=L.map((_,i)=>i)}
-  const p2=pool.filter(i=>i!==target);if(p2.length)pool=p2;target=pool[Math.floor(Math.random()*pool.length)];wrong=0;lower=false;
+  const p2=pool.filter(i=>i!==target);if(p2.length)pool=p2;target=pool[Math.floor(Math.random()*pool.length)];newWord(target);wrong=0;lower=false;
   if(easy){const o=new Set([target]);while(o.size<nCh)o.add(Math.floor(Math.random()*26));opts=[...o].sort(()=>Math.random()-.5)}
   drawBoard();setState("ask");
   $("qbub").textContent=easy?L[target][0]:"?";$("qbub").classList.toggle("hint",easy);
@@ -195,11 +206,29 @@ opts=[0,1,2];drawBoard();
 $("board").addEventListener("click",e=>{const t=e.target.closest(".tile");if(t)pick(+t.dataset.i)});
 document.addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("button,[role=button]")&&(e.key==="Enter"||e.key===" "))return;if(/^[a-z]$/i.test(e.key))pick(e.key.toUpperCase().charCodeAt(0)-65)});
 
-/* ---- 2. reveal ---- */
-const reveal=()=>{const[l,w,e]=L[target];setState("reveal");
-  $("vReveal").innerHTML=`<span class="big">${l}<small>${l.toLowerCase()}</small></span><span class="pic"><span class="emo">${e}</span><span class="word">${w}</span></span>`;
+/* ---- 2. reveal, with sounding-out for short regular words ---- */
+const PH=new Set(["Gift","Ox","Up","Dog","Cat","Ant","Bus","Bat","Bug","Bed","Cup","Duck","Drum","Egg","Fish","Frog","Fox","Hat","Hen","King","Log","Milk","Map","Moon","Nut","Nest","Pig","Pen","Rat","Sun","Sock","Star","Tent","Ten","Van","Web","Cow","Car"]);
+const DG=["ck","ng","sh","ch","th","ee","oo","ar","ow","ll","gg","ss"];
+/* how each sound is written for the device voice: approximate, because device voices can't say pure letter sounds */
+const SND={a:"ah",b:"buh",c:"kuh",d:"duh",e:"eh",f:"fff",g:"guh",h:"huh",i:"ih",j:"juh",k:"kuh",l:"lll",m:"mmm",n:"nnn",o:"aw",p:"puh",r:"rrr",s:"sss",t:"tuh",u:"uh",v:"vvv",w:"wuh",x:"ks",y:"yuh",z:"zzz",q:"kwuh",ck:"kuh",ng:"ng",sh:"shh",ch:"chuh",th:"thh",ee:"ee",oo:"oo",ar:"ar",ow:"ow",ll:"lll",gg:"guh",ss:"sss"};
+const split=w=>{const s=w.toLowerCase(),out=[];for(let i=0;i<s.length;){const g=DG.find(d=>s.startsWith(d,i))||s[i];out.push(g);i+=g.length}return out};
+const speakSeq=(items,done)=>{const id=++seqId;try{speechSynthesis.cancel()}catch(_){}let k=0;
+  const next=()=>{if(id!==seqId)return;if(k>=items.length){done&&done();return}const it=items[k++];if(it.on)it.on();let fired=false;
+    const go=()=>{if(fired)return;fired=true;setTimeout(next,it.gap??300)};
+    try{const u=new SpeechSynthesisUtterance(it.t);if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-GB";u.rate=it.rate||.8;u.pitch=1.25;u.onend=go;u.onerror=go;speechSynthesis.speak(u)}catch(_){go()}
+    setTimeout(go,it.max||2600)};
+  next()};
+const hl=k=>document.querySelectorAll("#vReveal .ph").forEach((x,j)=>x.classList.toggle("on",k==="all"||j===k));
+const reveal=()=>{const[l,w,e]=L[target],t0=target;setState("reveal");
+  const ph=PH.has(w)?split(w):null;
+  const wordHtml=ph?`<span class="word phw">${ph.map(g=>`<b class="ph">${g}</b>`).join("")}</span>`:`<span class="word">${w}</span>`;
+  $("vReveal").innerHTML=`<span class="big">${l}<small>${l.toLowerCase()}</small></span><span class="pic"><span class="emo">${e}</span>${wordHtml}</span>`;
   card.scrollIntoView({behavior:"smooth",block:"nearest"});
-  say(`Yes! ${phrase(target)}`);later(()=>startTrace(false),3000)};
+  const go=()=>{if(state==="reveal"&&target===t0)later(()=>startTrace(Math.random()<.5),900)};
+  clearTimeout(timer);
+  const pulse=()=>{const b=document.querySelector("#vReveal .big");if(b){b.classList.remove("sayit");void b.offsetWidth;b.classList.add("sayit")}};
+  if(!ph){speakSeq([{t:`Yes! ${phrase(target)}`,gap:400},{t:`${l} says`,gap:150},{t:SND[l.toLowerCase()],rate:.65,on:pulse,gap:250},{t:SND[l.toLowerCase()],rate:.65,on:pulse,gap:600}],go);return}
+  speakSeq([{t:`Yes! ${phrase(target)}`,gap:500},...ph.map((g,k)=>({t:SND[g]||g,rate:.65,on:()=>hl(k),gap:350})),{t:`${w.toLowerCase()}!`,on:()=>hl("all"),gap:400}],go)};
 
 /* ---- 3. trace big, then small ---- */
 const UP={A:"M50 10 L20 100|M50 10 L80 100|M32 65 L68 65",B:"M25 10 L25 100|M25 10 L50 10 A50 32.5 20 22.5 270 450 L54 55 A54 77.5 24 22.5 270 450 L25 100",C:"A52 55 35 45 315 45",D:"M25 10 L25 100|M25 10 L45 10 A45 55 35 45 270 450 L25 100",E:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55|M25 100 L75 100",F:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55",G:"A52 55 35 45 315 0 L62 55",H:"M25 10 L25 100|M75 10 L75 100|M25 55 L75 55",I:"M50 10 L50 100|M30 10 L70 10|M30 100 L70 100",J:"M70 10 L70 75 A48 75 22 25 0 160",K:"M25 10 L25 100|M75 10 L25 62 L78 100",L:"M25 10 L25 100 L75 100",M:"M18 10 L18 100|M18 10 L50 70 L82 10 L82 100",N:"M22 10 L22 100|M22 10 L78 100 L78 10",O:"A50 55 35 45 270 -90",P:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55",Q:"A50 55 35 45 270 -90|M60 78 L85 105",R:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55 L75 100",S:"A50 32.5 25 22.5 330 90 A50 77.5 27 22.5 270 510",T:"M50 10 L50 100|M20 10 L80 10",U:"M22 10 L22 70 A50 70 28 30 180 0 L78 10",V:"M18 10 L50 100 L82 10",W:"M10 10 L30 100 L50 35 L70 100 L90 10",X:"M22 10 L78 100|M78 10 L22 100",Y:"M20 10 L50 55|M80 10 L50 55 L50 100",Z:"M22 10 L78 10 L22 100 L78 100"};
@@ -252,8 +281,7 @@ const startTrace=small=>{lower=small;si=0;pi=0;fin=false;follow=false;setState("
   card.scrollIntoView({behavior:"smooth",block:"nearest"});
   say(`Let's trace ${small?"small":"big"} ${ch}!`+(told?"":" Start at the green dot and follow the orange arrow."));told=true};
 const letterDone=()=>{fin=true;
-  if(!lower){$("stBig").className="ok";tone([523,784,1047],"triangle",.14);say(`Well done! Now small ${L[target][0].toLowerCase()}.`);later(()=>startTrace(true),2200)}
-  else{$("stSmall").className="ok";cheer();confetti();stars++;$("score").textContent=`⭐ ${stars}`;done.add(target);drawBoard();
+  {cheer();confetti();stars++;$("score").textContent=`⭐ ${stars}`;done.add(target);drawBoard();
     say(`Amazing! ${phrase(target)}`);later(ask,3500)}};
 const strokeDone=()=>{follow=false;si++;pi=0;if(si>=strokes.length)letterDone();else tone([660,880],"triangle",.1)};
 const advance=p=>{const c=strokes[si];if(!c||fin)return;let best=pi,bd=1e9;
