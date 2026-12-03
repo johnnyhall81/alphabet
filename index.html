@@ -64,6 +64,9 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
 .tile:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .tile.no{animation:wob .4s}
 .tile.yes{outline:6px solid var(--ink);outline-offset:3px;animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+.board.few{grid-template-columns:repeat(var(--n),minmax(0,1fr));max-width:calc(var(--n) * 200px);margin:0 auto;gap:clamp(12px,3vw,28px)}
+.board.few .tile{font-size:clamp(64px,12vw,130px);border-radius:30px}
+.tile.fade{opacity:.18;transform:scale(.9)}
 .tile.done::after{content:"⭐";position:absolute;right:-6px;top:-10px;font-size:24px}
 
 .tile.clue{animation:jiggle .5s ease-in-out infinite;z-index:1}
@@ -78,7 +81,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .confetti i{position:absolute;top:-20px;width:14px;height:20px;border-radius:4px;animation:fall 1.6s ease-in forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
-@media(max-width:600px){.vAsk{grid-template-columns:1fr;text-align:center;justify-items:center}.vReveal{grid-template-columns:1fr;text-align:center}.board{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:9px}.tile{font-size:34px}.steps i{min-width:40px;font-size:17px}}
+@media(max-width:600px){.vAsk{grid-template-columns:1fr;text-align:center;justify-items:center}.vReveal{grid-template-columns:1fr;text-align:center}.board{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:9px}.board.few{grid-template-columns:repeat(min(var(--n),3),minmax(0,1fr))}.board.few .tile{font-size:64px}.tile{font-size:34px}.steps i{min-width:40px;font-size:17px}}
 @media(prefers-reduced-motion:reduce){.vReveal,.tile.no,.tile.yes,.tile.clue,.confetti i{animation:none}.tile.clue{outline:6px dashed var(--ink);outline-offset:3px}.confetti{display:none}}
 </style>
 </head>
@@ -89,6 +92,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
     <div class="ctrl">
       <span class="score" id="score" aria-label="Stars">⭐ 0</span>
       <button class="pill go" id="again">🔊 Again</button>
+      <button class="pill" id="lvl">Level: Easy</button>
       <button class="pill" id="skip">Skip ›</button>
       <button class="pill" id="vbtn" aria-label="Choose voice">🗣 Voice</button>
     </div>
@@ -108,7 +112,7 @@ button:focus-visible{outline:4px solid #3a7bff;outline-offset:3px}
   </div>
 
   <div class="board" id="board"></div>
-  <p class="note">Listen, find the letter, then trace it big and small: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
+  <p class="note">Listen, find the matching letter, then trace it big and small: start at the green dot and follow the orange arrow. Turn the sound up — it uses your device's voice.</p>
 </div>
 <div class="vpanel" id="vpanel" hidden><div class="vbox" role="dialog" aria-label="Choose a voice"><div class="vhead"><b>Choose a voice</b><button class="pill" id="vclose">Done</button></div><p>Tap a voice to hear it. More voices: iPad Settings → Accessibility → Spoken Content → Voices → English.</p><div class="vlist" id="vlist"></div></div></div>
 <div class="confetti" id="confetti"></div>
@@ -149,30 +153,45 @@ const phrase=i=>`${L[i][0]} is for ${L[i][1]}!`;
 const confetti=()=>{const box=$("confetti");box.innerHTML=Array.from({length:40},(_,k)=>`<i style="left:${Math.random()*100}%;background:${col(k)};animation-delay:${Math.random()*.5}s"></i>`).join("");setTimeout(()=>box.innerHTML="",2300)};
 const later=(fn,ms)=>{clearTimeout(timer);timer=setTimeout(fn,ms)};
 
-/* ---- board ---- */
-const drawBoard=()=>{$("board").innerHTML=L.map((x,i)=>`<button class="tile${done.has(i)?" done":""}" data-i="${i}" style="background:${col(i)}" aria-label="Letter ${x[0]}">${x[0]}</button>`).join("")};
-drawBoard();
+/* ---- board: Easy shows a few big blocks, All 26 shows the whole board ---- */
+let easy=true,nCh=3,streak=0,opts=[];
+try{easy=localStorage.getItem("alphabetLevel")!=="all"}catch(_){}
+const drawBoard=()=>{const bd=$("board"),list=easy?opts:L.map((_,i)=>i);
+  bd.classList.toggle("few",easy);bd.style.setProperty("--n",list.length||3);
+  bd.innerHTML=list.map(i=>`<button class="tile${!easy&&done.has(i)?" done":""}" data-i="${i}" style="background:${col(i)}" aria-label="Letter ${L[i][0]}">${L[i][0]}</button>`).join("");
+  $("lvl").textContent=easy?"Level: Easy":"Level: All 26"};
 const tileEl=i=>$("board").querySelector(`[data-i="${i}"]`);
 
 /* ---- 1. ask ---- */
 const setState=s=>{state=s;card.className="card "+s;card.style.background=s==="ask"?"":col(target)};
 const askLine=()=>say(`Can you find the letter ${L[target][0]}?`);
-const ask=()=>{let pool=L.map((_,i)=>i).filter(i=>!done.has(i));if(!pool.length){done.clear();drawBoard();pool=L.map((_,i)=>i)}
+const ask=()=>{let pool=L.map((_,i)=>i).filter(i=>!done.has(i));if(!pool.length){done.clear();pool=L.map((_,i)=>i)}
   const p2=pool.filter(i=>i!==target);if(p2.length)pool=p2;target=pool[Math.floor(Math.random()*pool.length)];wrong=0;lower=false;
-  setState("ask");$("qbub").textContent="?";$("qbub").classList.remove("hint");
-  $("qtxt").innerHTML=`Can you find the letter ${L[target][0]}<small>Tap it on the board below</small>`;
-  document.querySelectorAll(".tile.yes,.tile.clue").forEach(t=>t.classList.remove("yes","clue"));askLine()};
+  if(easy){const o=new Set([target]);while(o.size<nCh)o.add(Math.floor(Math.random()*26));opts=[...o].sort(()=>Math.random()-.5)}
+  drawBoard();setState("ask");
+  $("qbub").textContent=easy?L[target][0]:"?";$("qbub").classList.toggle("hint",easy);
+  $("qtxt").innerHTML=`Can you find the letter ${L[target][0]}<small>${easy?"Find the one that matches":"Tap it on the board below"}</small>`;
+  askLine()};
 $("vAsk").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();askLine()}});
+const clue=()=>{tileEl(target).classList.add("clue");try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(_){}};
 
 const pick=i=>{if(!started){begin();return}
   if(state!=="ask"){say(phrase(i));return}
-  const t=tileEl(i);
-  if(i===target){t.classList.remove("clue");t.classList.add("yes");cheer();confetti();reveal();return}
+  const t=tileEl(i);if(!t||t.classList.contains("fade"))return;
+  if(i===target){t.classList.remove("clue");t.classList.add("yes");
+    if(easy){if(wrong===0&&++streak>=3&&nCh<6){nCh++;streak=0}if(wrong>=2){nCh=Math.max(2,nCh-1);streak=0}else if(wrong)streak=0}
+    cheer();confetti();reveal();return}
   wrong++;boing();t.classList.remove("no");void t.offsetWidth;t.classList.add("no");
+  if(easy){
+    if(wrong===1){clue();say(`That's ${L[i][0]}. Look, ${L[target][0]} is wiggling!`)}
+    else{document.querySelectorAll("#board .tile").forEach(x=>{if(+x.dataset.i!==target)x.classList.add("fade")});clue();say(`Here it is! Tap ${L[target][0]}.`)}
+    return}
   if(wrong>=2){$("qbub").textContent=L[target][0];$("qbub").classList.add("hint")}
-  if(wrong>=3){tileEl(target).classList.add("clue");try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(_){}
-    say(`That's ${L[i][0]}. Look, ${L[target][0]} is wiggling! Can you find it?`)}
+  if(wrong>=3){clue();say(`That's ${L[i][0]}. Look, ${L[target][0]} is wiggling! Can you find it?`)}
   else say(`That's ${L[i][0]}. Can you find ${L[target][0]}?`)};
+$("lvl").addEventListener("click",()=>{easy=!easy;try{localStorage.setItem("alphabetLevel",easy?"easy":"all")}catch(_){}
+  clearTimeout(timer);drawBoard();if(started)ask();else say(easy?"Easy level":"All the letters")});
+opts=[0,1,2];drawBoard();
 $("board").addEventListener("click",e=>{const t=e.target.closest(".tile");if(t)pick(+t.dataset.i)});
 document.addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("button,[role=button]")&&(e.key==="Enter"||e.key===" "))return;if(/^[a-z]$/i.test(e.key))pick(e.key.toUpperCase().charCodeAt(0)-65)});
 
