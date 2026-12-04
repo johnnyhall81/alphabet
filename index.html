@@ -182,8 +182,17 @@ const toBytes=v=>v instanceof Blob?v.arrayBuffer().then(ab=>({ab,type:v.type})):
 const loadRec=(k,rec)=>{const url=URL.createObjectURL(new Blob([rec.ab],{type:rec.type||"audio/mp4"}));buf.set(k,{url});
   return new Promise(res=>{try{getAC().decodeAudioData(rec.ab.slice(0),b=>{buf.set(k,Object.assign(trim(b),{url}));res()},()=>res())}catch(_){res()}})};
 const playRec=(k,done)=>{const r=buf.get(k)||buf.get(ALIAS[k]);if(!r)return false;let f=false;const fin=()=>{if(!f){f=true;done()}};
-  try{if(r.b){const c=getAC(),src=c.createBufferSource();src.buffer=r.b;src.connect(c.destination);src.onended=fin;src.start(0,r.s,r.d);setTimeout(fin,(r.d+.6)*1000);return true}
-    AU.src=r.url;AU.onended=fin;AU.onerror=fin;AU.play().catch(fin);setTimeout(fin,3000);return true}catch(_){return false}};
+  /* way 2: a plain audio player (kept unlocked from the child's first tap) */
+  const viaEl=()=>{try{AU.src=r.url;AU.currentTime=0;AU.onended=fin;AU.onerror=fin;const p=AU.play();if(p&&p.catch)p.catch(fin)}catch(_){fin()}setTimeout(fin,3000)};
+  /* way 1: the sound engine, trimmed to the sound itself */
+  const viaAC=c=>{const src=c.createBufferSource();src.buffer=r.b;src.connect(c.destination);src.onended=fin;src.start(0,r.s,r.d);setTimeout(fin,(r.d+.6)*1000)};
+  if(!r.b){viaEl();return true}
+  let c;try{c=getAC()}catch(_){viaEl();return true}
+  if(c.state==="running"){try{viaAC(c)}catch(_){viaEl()}return true}
+  /* the robot voice often pauses the sound engine on iPads: wake it, or fall back */
+  let tried=false;const t=setTimeout(()=>{if(!tried){tried=true;viaEl()}},400);
+  try{c.resume().then(()=>{if(tried)return;tried=true;clearTimeout(t);if(c.state==="running"){try{viaAC(c)}catch(_){viaEl()}}else viaEl()},()=>{if(!tried){tried=true;clearTimeout(t);viaEl()}})}catch(_){}
+  return true};
 const loadAll=()=>new Promise(res=>{try{dbDo("readonly",st=>{const q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(c){const k=c.key;toBytes(c.value).then(v=>loadRec(k,v)).then(()=>{if(!$("vpanel").hidden)drawRec()});c.continue()}}}).then(res,()=>{recOK=false;res()})}catch(_){recOK=false;res()}});
 loadAll();
 
@@ -247,7 +256,7 @@ const clue=()=>{tileEl(target).classList.add("clue");try{navigator.vibrate&&navi
 const pick=i=>{if(!started){begin();return}
   if(state!=="ask"){say(phrase(i));return}
   const t=tileEl(i);if(!t||t.classList.contains("fade"))return;
-  if(i===target){t.classList.remove("clue");t.classList.add("yes");
+  if(i===target){t.classList.remove("clue");t.classList.add("yes");unlockAudio();
     if(easy){if(wrong===0&&++streak>=3&&nCh<6){nCh++;streak=0}if(wrong>=2){nCh=Math.max(2,nCh-1);streak=0}else if(wrong)streak=0}
     cheer();confetti();reveal();return}
   wrong++;boing();t.classList.remove("no");void t.offsetWidth;t.classList.add("no");
@@ -286,7 +295,7 @@ const reveal=()=>{const[l,w,e]=L[target],t0=target;setState("reveal");
   clearTimeout(timer);
   const pulse=()=>{const b=document.querySelector("#vReveal .big");if(b){b.classList.remove("sayit");void b.offsetWidth;b.classList.add("sayit")}};
   if(!ph){speakSeq([{t:`Yes! ${phrase(target)}`,gap:400},{t:`${l} says`,gap:150},{t:SND[l.toLowerCase()],snd:l.toLowerCase(),rate:.65,on:pulse,gap:250},{t:SND[l.toLowerCase()],snd:l.toLowerCase(),rate:.65,on:pulse,gap:600}],go);return}
-  speakSeq([{t:`Yes! ${phrase(target)}`,gap:500},...ph.map((g,k)=>({t:SND[g]||g,snd:g,rate:.65,on:()=>hl(k),gap:350})),{t:`${w.toLowerCase()}!`,on:()=>hl("all"),gap:400}],go)};
+  speakSeq([{t:`Yes! ${phrase(target)}`,gap:700},...ph.map((g,k)=>({t:SND[g]||g,snd:g,rate:.65,on:()=>hl(k),gap:350})),{t:`${w.toLowerCase()}!`,on:()=>hl("all"),gap:400}],go)};
 
 /* ---- 3. trace big, then small ---- */
 const UP={A:"M50 10 L20 100|M50 10 L80 100|M32 65 L68 65",B:"M25 10 L25 100|M25 10 L50 10 A50 32.5 20 22.5 270 450 L54 55 A54 77.5 24 22.5 270 450 L25 100",C:"A52 55 35 45 315 45",D:"M25 10 L25 100|M25 10 L45 10 A45 55 35 45 270 450 L25 100",E:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55|M25 100 L75 100",F:"M25 10 L25 100|M25 10 L75 10|M25 55 L65 55",G:"A52 55 35 45 315 0 L62 55",H:"M25 10 L25 100|M75 10 L75 100|M25 55 L75 55",I:"M50 10 L50 100|M30 10 L70 10|M30 100 L70 100",J:"M70 10 L70 75 A48 75 22 25 0 160",K:"M25 10 L25 100|M75 10 L25 62 L78 100",L:"M25 10 L25 100 L75 100",M:"M18 10 L18 100|M18 10 L50 70 L82 10 L82 100",N:"M22 10 L22 100|M22 10 L78 100 L78 10",O:"A50 55 35 45 270 -90",P:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55",Q:"A50 55 35 45 270 -90|M60 78 L85 105",R:"M25 10 L25 100|M25 10 L50 10 A50 32.5 22 22.5 270 450 L25 55 L75 100",S:"A50 32.5 25 22.5 330 90 A50 77.5 27 22.5 270 510",T:"M50 10 L50 100|M20 10 L80 10",U:"M22 10 L22 70 A50 70 28 30 180 0 L78 10",V:"M18 10 L50 100 L82 10",W:"M10 10 L30 100 L50 35 L70 100 L90 10",X:"M22 10 L78 100|M78 10 L22 100",Y:"M20 10 L50 55|M80 10 L50 55 L50 100",Z:"M22 10 L78 10 L22 100 L78 100"};
